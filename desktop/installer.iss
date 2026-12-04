@@ -1,5 +1,5 @@
 ; Inno Setup script for CaseCraft Studio.
-; Build: ISCC.exe /DAppVersion=1.1.0 desktop\installer.iss    (desktop\build.ps1 does this)
+; Build: ISCC.exe /DAppVersion=1.2.0 desktop\installer.iss    (desktop\build.ps1 does this)
 ; Input: dist\CaseCraftStudio\ (PyInstaller one-folder build). Output: dist\CaseCraftStudio-Setup-<ver>.exe
 
 #ifndef AppVersion

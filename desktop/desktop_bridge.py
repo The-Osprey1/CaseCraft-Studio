@@ -24,7 +24,10 @@ from pathlib import Path
 from typing import Callable
 
 import httpx
-import webview
+try:
+    import webview
+except ImportError:  # non-desktop test environments (e.g. Ubuntu CI)
+    webview = None
 
 import app_update
 import appdirs

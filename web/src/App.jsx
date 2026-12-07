@@ -25,6 +25,7 @@ import usePreview from "./hooks/usePreview.js";
 import useExports from "./hooks/useExports.js";
 import useProject from "./hooks/useProject.js";
 import FileMenu from "./components/FileMenu.jsx";
+import UpdateBanner from "./components/UpdateBanner.jsx";
 import { apiFetch, downloadBlob, postJson } from "./api.js";
 import { IS_DESKTOP, call, confirmAction, saveTextFile } from "./desktop.js";
 
@@ -342,6 +343,7 @@ export default function App() {
               )}
               {config && <DeviceBadge verification={config.verification} />}
               <FileMenu project={project} onNotice={setNotice} onError={setError} />
+              <UpdateBanner dirty={project.dirty} onNotice={setNotice} onError={setError} />
             </div>
             <p className="hidden xl:block text-[11px] text-slate-400">
               Modular 4-Part Snap-Fit CAD Generator

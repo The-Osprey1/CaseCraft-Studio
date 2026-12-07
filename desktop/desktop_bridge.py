@@ -19,14 +19,20 @@ import platform
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
 import httpx
-import webview
+try:
+    import webview
+except ImportError:  # non-desktop test environments (e.g. Ubuntu CI)
+    webview = None
 
+import app_update
 import appdirs
 import projects
+import user_data
 from version import __version__
 
 log = logging.getLogger("casecraft.desktop")
@@ -49,8 +55,7 @@ def _settings_path() -> Path:
 
 
 def load_settings() -> dict:
-    data = appdirs.read_json(_settings_path(), {})
-    return data if isinstance(data, dict) else {}
+    return user_data.migrate_settings(appdirs.read_json(_settings_path(), {}))[0]
 
 
 def save_settings(settings: dict) -> None:
@@ -103,6 +108,7 @@ class DesktopBridge:
         self._pending_open: str | None = None
         self._retry: Callable[[], None] | None = None
         self._settings = load_settings()
+        self._update: dict = {"state": "idle"}
 
     # ------------------------------------------------------------------ wiring (Python side)
     def _attach(self, window) -> None:
@@ -421,6 +427,119 @@ class DesktopBridge:
         if self._retry:
             threading.Thread(target=self._retry, daemon=True, name="retry-start").start()
         return {"ok": True}
+
+    # ------------------------------------------------------------------ updates (GitHub releases)
+    def _update_view(self) -> dict:
+        u = self._update
+        return {"ok": True, "state": u["state"], "current": __version__, "info": u.get("info"),
+                "error": u.get("error"), "progress": u.get("progress"),
+                "auto_update": bool(self._settings.get("auto_update", True)),
+                "skipped_version": self._settings.get("skipped_version"),
+                "can_install": appdirs.is_frozen(), "releases_page": app_update.RELEASES_PAGE}
+
+    def update_status(self) -> dict:
+        return self._update_view()
+
+    def check_for_updates(self, force: bool = False) -> dict:
+        """Automatic checks (force=False) respect the setting and run at most every few hours;
+        the menu's 'Check for updates' forces one. A skipped version is not offered again
+        automatically. Never downloads anything."""
+        def run():
+            s = self._settings
+            if self._update["state"] in ("downloading", "installing"):
+                return self._update_view()
+            if not force and (not s.get("auto_update", True) or not app_update.due(s.get("last_update_check"))):
+                return self._update_view()
+            self._update.update(state="checking", error=None)
+            res = app_update.check()
+            s["last_update_check"] = time.time()
+            save_settings(s)
+            if not res["ok"]:
+                self._update.update(state="error", error=res["error"], info=None)
+            elif res["available"] and (force or res["version"] != s.get("skipped_version")):
+                self._update.update(state="available", info=res, error=None)
+            else:
+                self._update.update(state="none", info=res, error=None)
+            return self._update_view()
+        return self._guard("Update check", run)
+
+    def set_auto_update(self, on: bool) -> dict:
+        self._settings["auto_update"] = bool(on)
+        save_settings(self._settings)
+        return self._update_view()
+
+    def skip_update(self, version: str) -> dict:
+        self._settings["skipped_version"] = str(version)
+        save_settings(self._settings)
+        self._update.update(state="none")
+        return self._update_view()
+
+    def install_update(self) -> dict:
+        """Download the offered installer in the background (the UI polls update_status), verify
+        it, back up the user's settings, then quit; a helper runs the installer once the app has
+        exited and the installer starts the new version."""
+        info = self._update.get("info") or {}
+        if self._update["state"] != "available" or not info.get("available"):
+            return {"ok": False, "error": "No update is ready to install"}
+        if not appdirs.is_frozen():
+            return {"ok": False, "error": "Updates install only in the installed app; this is a source checkout"}
+
+        def work():
+            try:
+                asset = info["asset"]
+                path = app_update.download(
+                    asset, progress=lambda done, total: self._update.update(progress=round(done / total, 3)))
+                self._update.update(state="installing", progress=1.0)
+                backup = user_data.backup("before-update")
+                log.info("Settings backed up to %s; installing %s", backup, asset["name"])
+                app_update.launch_installer_after_exit(path, asset["sha256"])
+                self._dirty = False            # the UI already asked about unsaved changes
+                if self._window is not None:
+                    self._window.destroy()
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Update failed")
+                # stay "available" so Install can be tried again; the message says what went wrong
+                self._update.update(state="available", progress=None,
+                                    error=f"The update could not be installed: {exc}")
+
+        self._update.update(state="downloading", progress=0.0, error=None)
+        threading.Thread(target=work, daemon=True, name="update").start()
+        return self._update_view()
+
+    def open_url(self, url: str) -> dict:
+        """Open a release page in the default browser (GitHub release pages of this app only)."""
+        def run():
+            u = str(url)
+            if not u.startswith(app_update.RELEASES_PAGE):
+                return {"ok": False, "error": "Only CaseCraft Studio release pages can be opened"}
+            os.startfile(u)  # noqa: S606
+            return {"ok": True}
+        return self._guard("Open page", run)
+
+    # ------------------------------------------------------------------ settings bundle
+    def export_settings(self) -> dict:
+        def run():
+            path = self._dialog(webview.FileDialog.SAVE, filename="CaseCraft-settings.zip", exts=(".zip",))
+            if not path:
+                return {"ok": False, "cancelled": True}
+            user_data.export_bundle(Path(path))
+            self._remember_dir(path)
+            return {"ok": True, "path": path}
+        return self._guard("Export settings", run)
+
+    def import_settings(self) -> dict:
+        def run():
+            path = self._dialog(webview.FileDialog.OPEN, exts=(".zip",))
+            if not path:
+                return {"ok": False, "cancelled": True}
+            try:
+                res = user_data.import_bundle(Path(path))
+            except user_data.BundleError as exc:
+                return {"ok": False, "error": str(exc)}
+            keep = {k: self._settings[k] for k in ("window",) if k in self._settings}
+            self._settings = {**load_settings(), **keep}
+            return {"ok": True, **res}
+        return self._guard("Import settings", run)
 
 
 def diagnostics_text(base_url: str | None = None) -> str:

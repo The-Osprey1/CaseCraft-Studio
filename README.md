@@ -129,6 +129,8 @@ Open `http://127.0.0.1:8000`.
   - a recoverable error screen instead of a blank window
   - rotating logs
   - *Copy diagnostics* in the file menu
+- **Updates from GitHub.** A few seconds after start (at most every 6 hours, and only if *Check for updates automatically* is ticked in the file menu) the app asks GitHub for the newest published release of this repository. If it is newer, a card offers *Install and restart*, *Later* or *Skip this version*; *Check for updates* in the file menu checks on demand. Nothing is downloaded until you press Install. The app then downloads the installer, checks its size and SHA-256 checksum against the release (an installer without a published checksum is never installed automatically), backs up your settings, closes, and installs the new version over the old one, which then starts again.
+- **Your settings carry over.** Settings, saved devices and the autosave live outside the program folder, so updates and reinstalls keep them. Older settings files are upgraded automatically, and a backup zip is made in `%APPDATA%\CaseCraft Studio\backups` before every update and on the first start of a new version (the newest 5 are kept). *Export settings and devices* / *Import settings and devices* in the file menu move them to another computer; an import backs up first and only accepts settings and valid device files.
 
 | What | Where |
 |---|---|
@@ -147,6 +149,14 @@ The script runs these steps and stops at the first failure:
 3. Runs PyInstaller (`desktop/casecraft.spec`, which produces `dist/CaseCraftStudio/`).
 4. Runs `desktop/smoke_test.py` against the built exe. It starts the packaged CAD server headless, then checks the presets, the token, two previews and a full export.
 5. Runs Inno Setup (`desktop/installer.iss`, which produces `dist/CaseCraftStudio-Setup-<version>.exe`).
+
+### Publishing a release (what installed copies update to)
+Bump `version.py`, commit, and push a matching tag:
+```powershell
+git tag v1.2.0
+git push origin v1.2.0
+```
+The *Release* workflow (`.github/workflows/release.yml`) builds and smoke-tests the installer on Windows and publishes a GitHub release with `CaseCraftStudio-Setup-<version>.exe` and its `.sha256` file. Installed copies offer it on their next check.
 
 The version lives in `version.py`. To run the desktop shell from source, use `python desktop/app.py`, or add `--debug` for WebView developer tools.
 

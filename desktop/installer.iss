@@ -62,6 +62,8 @@ Root: HKCU; Subkey: "Software\Classes\CaseCraftStudio.Project\shell\open\command
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; In-app updates run this installer silently (app_update.SILENT_ARGS): start the new version afterwards
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"

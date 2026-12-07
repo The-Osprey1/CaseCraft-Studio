@@ -467,6 +467,11 @@ def main(argv=None) -> int:
 
     from desktop_bridge import DesktopBridge, load_settings, save_settings
 
+    try:   # upgrade an older settings file; back it up on the first start of a new version
+        import user_data
+        log.info("Settings start-up: %s", user_data.startup())
+    except Exception:  # noqa: BLE001 -- never block start-up on this
+        log.warning("Settings migration failed", exc_info=True)
     bridge = DesktopBridge()
     bridge._set_pending_open(project)
     settings = load_settings()

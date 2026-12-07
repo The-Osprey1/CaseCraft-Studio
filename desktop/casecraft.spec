@@ -21,7 +21,7 @@ datas = [
 binaries = []
 hiddenimports = [
     "desktop_bridge",
-    "server", "appdirs", "projects", "version",
+    "server", "appdirs", "projects", "version", "app_update", "user_data",
     "bambu_3mf", "cad_engine", "dfm", "print_in_place", "params", "printers", "safe_ops", "verify",
     "uvicorn.loops.asyncio", "uvicorn.protocols.http.h11_impl", "uvicorn.lifespan.off",
     "clr", "webview.platforms.winforms", "webview.platforms.edgechromium",
